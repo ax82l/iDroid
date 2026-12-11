@@ -166,7 +166,7 @@ jobs:
         if: always()
         with:
           name: ${{ env.NAME }}
-          path: out/
+          path: build/apk/idroid.apk
           if-no-files-found: error
 
   release:
