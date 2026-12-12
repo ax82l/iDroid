@@ -153,19 +153,27 @@ jobs:
 
       - name: APK
         run: |
-          scripts/build-apk.sh | tee build/apk.log
-          # Every part is in it: build-apk.sh only warns about a missing one.
-          if grep '^build-apk.sh: no' build/apk.log; then exit 1; fi
+          # The name is set first, so the upload step has one even if a later check fails.
           NAME=iDroid-${GITHUB_REF_NAME//\//-}
           [[ "$GITHUB_REF" == refs/tags/* ]] || NAME=iDroid-$(git rev-parse --short HEAD)
+          echo "NAME=$NAME" >> "$GITHUB_ENV"
+
+          scripts/build-apk.sh | tee build/apk.log
+          # Every part is in it: build-apk.sh only warns about a missing one.
+          # "no git tag" is not a missing part (a fork or a branch without tags), so it is let through.
+          if grep '^build-apk.sh: no' build/apk.log | grep -v 'no git tag'; then exit 1; fi
+          # A release must carry a real version, so a tag build still fails without one.
+          if [[ "$GITHUB_REF" == refs/tags/* ]] && grep -q '^build-apk.sh: no git tag' build/apk.log; then
+            echo "::error::tag build without a git tag version"; exit 1
+          fi
+
           mkdir -p out && cp build/apk/idroid.apk "out/$NAME.apk"
           (cd out && shasum -a 256 "$NAME.apk" | tee "$NAME.apk.sha256")
-          echo "NAME=$NAME" >> "$GITHUB_ENV"
 
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: ${{ env.NAME }}
+          name: ${{ env.NAME || 'iDroid-apk' }}
           path: build/apk/idroid.apk
           if-no-files-found: error
 
